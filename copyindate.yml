@@ -1,0 +1,17 @@
+# Standard settings for `uv run copyindate`, found automatically at the project root.
+# Command-line options override them; anything not set here keeps the notebook's value.
+# See docs/COPYINDATE.md for every key.
+
+direction: to_local          # to_local: drive -> local (default).  to_drive: local -> drive.  CLI: --to local|drive
+drive_root: 'D:\'            # the drive side; set to null to search drive letters for PortFiles, as the notebook did
+local_root: 'C:\Users\nlgun' # the local side
+
+# Folders under each root; all must exist on both sides.
+mass_subpath: PortFiles/NLGFiles/NLGMassFiles
+mirror_dirs: [PortFiles, Downloads, .ipynb_checkpoints]
+
+# Folder names never entered by the mirror: the notebook's list plus .git.
+# A repository is synced with git, not file by file: git makes its pack files read-only,
+# so copying over them fails, and copying newer files alone can orphan commits.
+exclude: [System Volume Information, RECYCLE.BIN, Recycled, Thumbs.db, NLGMassFiles,
+          PWPWeb, PWPWebdup, DjangoWebApps, .git]

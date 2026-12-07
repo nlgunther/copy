@@ -1,3 +1,18 @@
+# copy: backup tools for PortFiles and the mass files
+
+> **Use `copyindate`.** It replaces the old copy notebook and the earlier
+> `sync-agent` described further down. Full guide: [docs/COPYINDATE.md](docs/COPYINDATE.md).
+>
+> ```
+> uv run copyindate                 # dry run: D:\ -> C:\Users\nlgun with the rules in copyindate.yml
+> uv run copyindate --apply         # do it
+> uv run copyindate --to drive      # the other way
+> uv run copyindate -fs --to drive --after 1900-01-01 --apply   # set up and fill a new drive
+> uv run copyindate -h              # every option
+> ```
+
+---
+
 # sync-agent
 
 A command-line tool for two tasks:

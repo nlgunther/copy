@@ -1,13 +1,9 @@
 # KT — copy (copyindate + sync-agent)
 
-> Last updated: 2026-12-05T08:10 | Trigger: manual | Staleness: Stale
+> Last updated: 2026-12-05T12:35 | Trigger: manual | Staleness: Fresh
 
 ⚠️ HIL NOTICE — 2026-12-05
-The previous KT (written 2026-05-18) described `sync_agent` only, and listed a
-MANIFEST.txt and verify_install.py that do not exist. Its architecture, status,
-decisions and next steps were all replaced. Ken to confirm:
-(a) `sync_agent` is to be retired once `copyindate` has a `modern` profile;
-(b) `docs/sync_agent_handoff.md` (2026-10-03) is superseded and can be deleted.
+Still open from the morning: confirm retiring `sync_agent` and `docs/sync_agent_handoff.md`.
 
 ---
 
@@ -23,8 +19,11 @@ command, `copyindate`. It does two jobs:
 2. One-way conditional mirror of folders, copying only stale files, with
    exclude, shallow, keep and cutoff rules.
 
-Every decision sits behind a swappable component. The `notebook` profile
-reproduces Run All Cells exactly, defects included, as a correctness baseline.
+Every decision sits behind a swappable component and every rule is a setting in
+`copyindate.yml`. Profile `modern` (default) applies Ken's rules with the
+notebook's defects fixed; profile `notebook` reproduces Run All Cells exactly,
+defects included, as a correctness baseline. Modes: entry merge (default),
+`--filecopy-all`, `--sync` (Recycle Bin, confirmations); `--after`/`--before`.
 The older `sync_agent` package (same repo) is the earlier attempt and is kept
 for now.
 
@@ -63,14 +62,22 @@ src/copyindate/
   merge.py        job A core: select, copy unique, merge common, skip unchanged, backup, write
   mirror.py       job B core: os.walk + DirRules + CopyDecider + ReportWriter
   notebook.py     `notebook` plugin set: exact ports of the notebook and PyLibNLG code
+  modern.py       `modern` plugin set: EntryMatcher/ModernMerger, ModernOdtStore, ExactDirRules,
+                  ModernCopyDecider, LogDirReportWriter, StrictDriveLocator
+  sync.py         --sync: plan_sync (read-only) / apply_sync; recycle() via send2trash
+  dir_setup.py    ensure_folders: create missing target folders (--file-setup / -fs); also python -m
   config.py       Settings (notebook defaults), REGISTRY seam->name->factory, PROFILES, YAML loader
-  pipeline.py     run(): locate roots, apply direction, check folders, merge then mirror
-  cli.py          argparse: --to local|drive --config --profile --drive-root --local-root --only --apply -v
+  pipeline.py     run(): locate roots, apply direction, check folders; modes merge|filecopy|sync
+  cli.py          argparse: --to --filecopy-all --sync --after --before --config --profile
+                  --drive-root --local-root --only --apply -v; run log in log_dir
 copyindate.yml    standard settings (direction to_local, D:\ and C:\Users\nlgun, exclude + .git); auto-found
 tests/
   legacy_oracle/  frozen notebook cells (notebook_cells.py) + similarity/proc_docs/nlgutls
   test_copyindate_notebook.py   differential tests, package vs oracle
   test_copyindate_pipeline.py   config, locator, run, CLI
+  test_copyindate_behaviour.py / test_copyindate_modern_behaviour.py   14-case spec per profile
+  test_copyindate_modern.py     modern components;  test_copyindate_modes.py   sync, filecopy, dates
+  test_dir_setup.py             folder setup and -fs on a new drive
   test_sync.py                  sync_agent tests (unchanged)
 src/sync_agent/   earlier package (content/mirror CLI); unchanged
 docs/COPYINDATE.md
@@ -82,6 +89,26 @@ The seams are `locator`, `selector`, `store`, `merger`, `backup`, `dir_rules`,
 the locator to `explicit`.
 
 ## 5. Recent Decisions & Rationale
+
+- **2026-12-05:** `--file-setup` (`-fs`) and `dir_setup.py`, for setting up new
+  drives (Ken). They create only missing target folders, never the root or
+  source folders, and do it even in a dry run, since they're empty folders.
+  The README now points to copyindate.
+
+- **2026-12-05 (Ken, modern rules):**
+  - Two entries are the same if at most 1 significant word differs (with at
+    least 3 shared; the 3 was Claude's addition) OR their similarity is ≥ 0.95.
+    A long-text anomaly is logged when only the 0.95 rule matched.
+  - A differing number- or password-like word keeps both entries. So does a
+    shared word moving more than 1 place, since order can change meaning.
+  - The newer file wins a near-duplicate.
+  - Kept-both cases are logged, masked.
+  - Dates are tested on files, not entries.
+  - `--sync` covers all pairs: target equal to source, newer target files need
+    confirmation, deletions go to the Recycle Bin, excluded folders are
+    untouched.
+  - `--filecopy-all` applies the name filter.
+  - `modern` is the default profile.
 
 - **2026-12-05:** First real run, D: -> C:, done. The second run hit
   "Permission denied" on read-only git pack files and rewrote one mass file
@@ -129,13 +156,19 @@ the locator to `explicit`.
 
 ## 7. Next Steps
 
-0. Build the `modern` merger first: deterministic, no D14, so repeated runs are stable.
-1. Ken: run the tests on Windows, then a dry run, `uv run copyindate -v`, and compare with the notebook.
-2. Build the `modern` plugin set, one seam at a time, with contract tests shared by both sets.
+0. Ken: run `uv sync` (adds send2trash), the tests, then `uv run copyindate -v` (dry run, modern).
+   Check the log for kept-both cases and long-text anomalies before `--apply`.
+1. Try `--sync` as a dry run first; recycle() and the removable-drive check have not run on Windows yet.
+2. Watch the false-positive rate of the sensitive-word guard (dates, amounts in entries) and tune `match:`.
 3. Add a `calibrate` helper for similarity thresholds once alternative measures exist.
 4. Retire `sync_agent` (code, tests, docs) after `modern` covers it.
 
 ## 8. Last Updated
+
+2026-12-05T12:35 | manual | Fresh: added --file-setup/-fs and dir_setup.py; 175 tests pass on Linux.
+2026-12-05T12:15 | manual | Fresh: added the `modern` profile (default), `--sync`, `--filecopy-all`,
+`--after`/`--before`, the run log, all rules in copyindate.yml; 165 tests pass on Linux.
+
 
 2026-12-05T08:10 | manual | Stale (sections 1, 2, 4, 5, 6 and 7 rewritten): the
 `copyindate` package with the `notebook` profile and oracle tests was added

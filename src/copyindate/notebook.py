@@ -23,7 +23,7 @@ from loguru import logger
 from odf import teletype, text
 from odf.opendocument import OpenDocumentText, load
 
-from .interfaces import CopyDecision, DatedLines, MirrorReport, Roots, RunTimes
+from .interfaces import CopyDecision, DatedLines, DateWindow, MergeContext, MirrorReport, Roots, RunTimes
 
 DATE_TAG = r'<\d+\W\d+\W\d+>'
 
@@ -145,7 +145,7 @@ class NotebookMerger:
     def __init__(self, threshold: float = 0.95):
         self.threshold = threshold
 
-    def merge(self, source: DatedLines, target: DatedLines) -> DatedLines:
+    def merge(self, source: DatedLines, target: DatedLines, context: MergeContext | None = None) -> DatedLines:
         merged = {day: list(lines) for day, lines in source.items()}
         common = set(source) & set(target)
         for day in common:
@@ -223,10 +223,13 @@ class NotebookDirRules:
 
 
 class NotebookCopyDecider:
-    """testfilepairs. The '.eml|venv' rule is tested on the extension only (D2)."""
+    """testfilepairs. The '.eml|venv' rule is tested on the extension only (D2).
 
-    def __init__(self, now: datetime.datetime, cutoff: datetime.datetime | None):
-        self.now, self.cutoff = now, cutoff
+    The notebook's cutoff is the window's `after` date; `before` is a copyindate addition.
+    """
+
+    def __init__(self, now: datetime.datetime, window: DateWindow):
+        self.now, self.window = now, window
 
     def decide(self, source: str, target: str) -> CopyDecision:
         if not os.path.isfile(source):
@@ -237,8 +240,11 @@ class NotebookCopyDecider:
             return CopyDecision.SKIP_RULE
         if mtime > self.now:
             return CopyDecision.SKIP_FUTURE
-        if self.cutoff and self.cutoff > mtime:
+        position = self.window.position(mtime)
+        if position == "too_old":
             return CopyDecision.SKIP_TOO_OLD
+        if position == "too_new":
+            return CopyDecision.SKIP_TOO_NEW
         if not os.path.isfile(target):
             return CopyDecision.COPY_NEW
         return CopyDecision.COPY_STALE if _mtime(target) < mtime else CopyDecision.SKIP_UP_TO_DATE

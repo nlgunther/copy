@@ -12,6 +12,7 @@ dependencies = [
     "python-dateutil",
     "loguru",
     "pyyaml",
+    "send2trash",
     "pywin32; platform_system=='Windows'",
     "pytest>=9.1.1",
 ]

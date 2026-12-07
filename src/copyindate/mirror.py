@@ -61,3 +61,24 @@ def _copy(source: str, target: str, report: MirrorReport, dry_run: bool) -> None
     except Exception as e:
         logger.warning("Copy failed: {} {}", line, e)
         report.problems.append(f"{line} {e}")
+
+
+def copy_selected(source_dir: str, target_dir: str, names: list[str], parts: Components,
+                  times: RunTimes, dry_run: bool) -> MirrorReport:
+    """File-level copy of the named files in one folder (top level only): --filecopy-all
+    uses this for the mass files in place of the entry-by-entry merge."""
+    logger.info("File copy {} -> {} ({} files)", source_dir, target_dir, len(names))
+    report = MirrorReport()
+    decisions = Counter()
+    for name in sorted(names):
+        source, target = os.path.join(source_dir, name), os.path.join(target_dir, name)
+        decision = parts.decider.decide(source, target)
+        decisions[decision] += 1
+        if decision.copies:
+            _copy(source, target, report, dry_run)
+    report.decisions = dict(decisions)
+    if not dry_run:
+        parts.reporter.write(target_dir, report, times)
+    logger.info("File copy done: {} copied, {} problems{}", len(report.copied), len(report.problems),
+                " (dry run)" if dry_run else "")
+    return report

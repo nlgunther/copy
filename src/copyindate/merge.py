@@ -17,11 +17,11 @@ from pathlib import Path
 
 from loguru import logger
 
-from .interfaces import Components, DatedLines, MergeReport, RunTimes
+from .interfaces import Components, DatedLines, DateWindow, MergeContext, MergeReport, RunTimes
 
 
-def merge_folder(source_dir: Path, target_dir: Path, parts: Components,
-                 times: RunTimes, dry_run: bool, skip_unchanged: bool = True) -> MergeReport:
+def merge_folder(source_dir: Path, target_dir: Path, parts: Components, times: RunTimes,
+                 dry_run: bool, skip_unchanged: bool = True, window: DateWindow | None = None) -> MergeReport:
     """Merge source_dir into target_dir.
 
     Example:
@@ -31,6 +31,11 @@ def merge_folder(source_dir: Path, target_dir: Path, parts: Components,
     """
     report = MergeReport()
     source_names = parts.selector.select(sorted(p.name for p in source_dir.iterdir()))
+    if window:
+        outside = {n for n in source_names if not window.contains_file(source_dir / n)}
+        if outside:
+            logger.info("Mass files: {} source file(s) outside the date window, left out", len(outside))
+        source_names -= outside
     target_names = parts.selector.select(sorted(p.name for p in target_dir.iterdir()))
     common = sorted(source_names & target_names)
     unique = sorted(source_names - target_names)
@@ -71,8 +76,10 @@ def _merge_common(source_dir: Path, target_dir: Path, names: list[str],
         # Broad catch is deliberate: one bad file must not stop the others.
         # The cause is kept in the report rather than swallowed.
         try:
-            target = parts.store.read(target_dir / name)
-            merged[name] = (parts.merger.merge(parts.store.read(source_dir / name), target), target)
+            source_path, target_path = source_dir / name, target_dir / name
+            target = parts.store.read(target_path)
+            context = MergeContext(name, source_path.stat().st_mtime, target_path.stat().st_mtime)
+            merged[name] = (parts.merger.merge(parts.store.read(source_path), target, context), target)
         except Exception as e:
             report.problems.append((name, f"{type(e).__name__}: {e}"))
     return merged

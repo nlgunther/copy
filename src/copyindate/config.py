@@ -3,10 +3,11 @@
 A profile names one registered implementation per seam. A YAML file can pick
 a profile, override single components, and change any setting:
 
-    profile: notebook
+    profile: modern
     direction: to_local
     components: {backup: legacy-folder}
-    cutoff: 2020-01-01
+    after: 2020-01-01
+    match: {max_differing_words: 1}
 
 Adding an implementation means one registry entry; no other code changes.
 """
@@ -18,8 +19,8 @@ from typing import Callable
 
 import yaml
 
-from . import notebook
-from .interfaces import Components, Roots, RunTimes
+from . import modern, notebook
+from .interfaces import Components, DateWindow, Roots, RunTimes
 
 DIRECTIONS = ("to_local", "to_drive")
 # Standard settings file: copyindate.yml at the project root (beside pyproject.toml),
@@ -41,10 +42,28 @@ class Settings:
                                 "NLGMassFiles", "PWPWeb", "PWPWebdup", "DjangoWebApps")
     shallow: tuple[str, ...] = ("Downloads", "Holidays", ".ipynb_checkpoints", "NLGMassFiles")
     keep: tuple[str, ...] = ("Kindle",)
-    cutoff: datetime.datetime | None = datetime.datetime(2020, 1, 1)
-    threshold: float = 0.95
+    after: datetime.date | None = datetime.date(2020, 1, 1)   # source files modified on/after (notebook cutoff)
+    before: datetime.date | None = None             # source files modified on/before
+    threshold: float = 0.95                         # notebook merger only; modern uses match.threshold
     skip_unchanged: bool = True                     # notebook: False (rewrites every merged file)
+    mass_extension: str = ".odt"                    # modern selector
+    mass_skip_pattern: str = r"(?i)\d{3}\d+|copy"   # modern selector: dated copies and "copy" names
+    skip_files: tuple[str, ...] = ("*.eml",)        # modern decider: file-name patterns never copied
+    mtime_tolerance: float = 2.0                    # modern decider: seconds (FAT/exFAT store 2 s steps)
+    log_dir: str = "logs"                           # run log and modern reports; relative to the settings file
+    match: dict = field(default_factory=dict)       # modern.MatchRules fields
     components: dict[str, str] = field(default_factory=dict)  # seam -> implementation name
+
+    @property
+    def window(self) -> DateWindow:
+        return DateWindow(after=self.after, before=self.before)
+
+    @property
+    def match_rules(self) -> "modern.MatchRules":
+        rules = dict(self.match)
+        if "stopwords" in rules:
+            rules["stopwords"] = tuple(rules["stopwords"])
+        return modern.MatchRules(**rules)
 
     def __post_init__(self):
         if self.direction not in DIRECTIONS:
@@ -54,6 +73,9 @@ class Settings:
         unknown = set(self.components) - set(REGISTRY)
         if unknown:
             raise ValueError(f"unknown component seams {sorted(unknown)}; known: {sorted(REGISTRY)}")
+        if self.after and self.before and self.after > self.before:
+            raise ValueError(f"after ({self.after}) is later than before ({self.before})")
+        self.match_rules  # unknown match keys fail here, not mid-run
 
 
 Factory = Callable[[Settings, RunTimes], object]
@@ -62,24 +84,46 @@ Factory = Callable[[Settings, RunTimes], object]
 REGISTRY: dict[str, dict[str, Factory]] = {
     "locator": {
         "first-drive": lambda s, t: notebook.FirstDriveLocator(s.local_root, s.drive_marker),
+        "strict-drive": lambda s, t: modern.StrictDriveLocator(s.local_root, s.drive_marker),
         "explicit": lambda s, t: _ExplicitLocator(s),
     },
-    "selector": {"notebook": lambda s, t: notebook.NotebookSelector()},
-    "store": {"notebook-odt": lambda s, t: notebook.NotebookOdtStore()},
-    "merger": {"notebook": lambda s, t: notebook.NotebookMerger(s.threshold)},
+    "selector": {
+        "notebook": lambda s, t: notebook.NotebookSelector(),
+        "modern": lambda s, t: modern.ModernSelector(s.mass_extension, s.mass_skip_pattern),
+    },
+    "store": {
+        "notebook-odt": lambda s, t: notebook.NotebookOdtStore(),
+        "modern-odt": lambda s, t: modern.ModernOdtStore(),
+    },
+    "merger": {
+        "notebook": lambda s, t: notebook.NotebookMerger(s.threshold),
+        "modern": lambda s, t: modern.ModernMerger(modern.EntryMatcher(s.match_rules)),
+    },
     "backup": {
         "none": lambda s, t: notebook.NoBackup(),
         "legacy-folder": lambda s, t: notebook.LegacyFolderBackup(),
     },
-    "dir_rules": {"notebook": lambda s, t: notebook.NotebookDirRules(s.exclude, s.shallow, s.keep)},
-    "decider": {"notebook": lambda s, t: notebook.NotebookCopyDecider(t.now, s.cutoff)},
-    "reporter": {"notebook": lambda s, t: notebook.NotebookReportWriter()},
+    "dir_rules": {
+        "notebook": lambda s, t: notebook.NotebookDirRules(s.exclude, s.shallow, s.keep),
+        "exact": lambda s, t: modern.ExactDirRules(s.exclude, s.shallow, s.keep),
+    },
+    "decider": {
+        "notebook": lambda s, t: notebook.NotebookCopyDecider(t.now, s.window),
+        "modern": lambda s, t: modern.ModernCopyDecider(t.now, s.window, s.skip_files, s.mtime_tolerance),
+    },
+    "reporter": {
+        "notebook": lambda s, t: notebook.NotebookReportWriter(),
+        "log-dir": lambda s, t: modern.LogDirReportWriter(s.log_dir),
+    },
 }
 
 PROFILES: dict[str, dict[str, str]] = {
     "notebook": {"locator": "first-drive", "selector": "notebook", "store": "notebook-odt",
                  "merger": "notebook", "backup": "none", "dir_rules": "notebook",
                  "decider": "notebook", "reporter": "notebook"},
+    "modern": {"locator": "strict-drive", "selector": "modern", "store": "modern-odt",
+               "merger": "modern", "backup": "none", "dir_rules": "exact",
+               "decider": "modern", "reporter": "log-dir"},
 }
 
 
@@ -122,14 +166,19 @@ def load_settings(path: str | None = None, **overrides) -> Settings:
     values = {}
     if path:
         values = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        log_dir = Path(values.get("log_dir", Settings.log_dir))
+        values["log_dir"] = str(log_dir if log_dir.is_absolute() else Path(path).resolve().parent / log_dir)
     values.update({k: v for k, v in overrides.items() if v is not None})
     known = {f.name for f in dataclasses.fields(Settings)}
     unknown = set(values) - known
     if unknown:
         raise ValueError(f"unknown settings {sorted(unknown)}; known: {sorted(known)}")
-    for name in ("mirror_dirs", "exclude", "shallow", "keep"):
+    for name in ("mirror_dirs", "exclude", "shallow", "keep", "skip_files"):
         if name in values:
             values[name] = tuple(values[name])
-    if isinstance(values.get("cutoff"), datetime.date) and not isinstance(values["cutoff"], datetime.datetime):
-        values["cutoff"] = datetime.datetime.combine(values["cutoff"], datetime.time())
+    for name in ("after", "before"):
+        if isinstance(values.get(name), str):
+            values[name] = datetime.date.fromisoformat(values[name])
+        elif isinstance(values.get(name), datetime.datetime):
+            values[name] = values[name].date()
     return Settings(**values)

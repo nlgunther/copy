@@ -148,3 +148,6 @@ ENV/
 *.xz
 *.tar
 *.npz
+
+# copyindate run logs and reports
+logs/

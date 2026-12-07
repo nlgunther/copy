@@ -44,13 +44,44 @@ class RunTimes:
         return str(self.today).replace('-', '_')
 
 
+@dataclass(frozen=True)
+class DateWindow:
+    """Inclusive date range for source files, by modification time; None = open-ended.
+
+    Example:
+        DateWindow(after=date(2020, 1, 1), before=date(2024, 12, 31)).position(mtime)
+        # -> "inside", "too_old" or "too_new"
+    """
+    after: datetime.date | None = None
+    before: datetime.date | None = None
+
+    def position(self, mtime: datetime.datetime) -> str:
+        if self.after and mtime < datetime.datetime.combine(self.after, datetime.time()):
+            return "too_old"
+        if self.before and mtime.date() > self.before:
+            return "too_new"
+        return "inside"
+
+    def contains_file(self, path) -> bool:
+        return self.position(datetime.datetime.fromtimestamp(Path(path).stat().st_mtime)) == "inside"
+
+
+@dataclass(frozen=True)
+class MergeContext:
+    """What a merger may need beyond the two files' entries."""
+    name: str
+    source_mtime: float
+    target_mtime: float
+
+
 class CopyDecision(Enum):
     """Every outcome of CopyDecider.decide. Only COPY_* members cause a copy."""
     COPY_NEW = "copy: target missing"
     COPY_STALE = "copy: target older"
     SKIP_UP_TO_DATE = "skip: target up to date"
     SKIP_RULE = "skip: file pattern rule"
-    SKIP_TOO_OLD = "skip: older than cutoff"
+    SKIP_TOO_OLD = "skip: before the --after date"
+    SKIP_TOO_NEW = "skip: after the --before date"
     SKIP_FUTURE = "skip: timestamp in the future"
     SKIP_MISSING_SOURCE = "skip: source is not a file"
 
@@ -79,6 +110,8 @@ class MirrorReport:
     copied: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     decisions: dict[CopyDecision, int] = field(default_factory=dict)
+    deleted: list[str] = field(default_factory=list)       # --sync: sent to the recycle bin
+    kept_newer: list[str] = field(default_factory=list)    # --sync: newer target files left in place
 
 
 class RootLocator(Protocol):
@@ -95,7 +128,7 @@ class DatedStore(Protocol):
 
 
 class LineMerger(Protocol):
-    def merge(self, source: DatedLines, target: DatedLines) -> DatedLines: ...
+    def merge(self, source: DatedLines, target: DatedLines, context: MergeContext | None = None) -> DatedLines: ...
 
 
 class Backup(Protocol):

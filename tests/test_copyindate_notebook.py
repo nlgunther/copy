@@ -28,6 +28,7 @@ from copyindate.merge import merge_folder  # noqa: E402
 from copyindate.mirror import mirror_tree  # noqa: E402
 
 NOW = datetime.datetime(2026, 12, 5, 8, 0, 0)
+CUTOFF = datetime.datetime(2020, 1, 1)  # the notebook's cutoff = Settings().after
 TIMES = RunTimes(now=NOW, today=NOW.date())
 WORDS = ("went to the market bought apples and pears then walked home through the "
          "park where children were playing football near old oak trees").split()
@@ -284,7 +285,7 @@ def test_mirror_tree_matches_notebook_copy_cell(tmp_path):
     src, tgt = make_tree(tmp_path / "package")
 
     oracle.run_mirror([[str(oracle_src)], [str(oracle_tgt)]], list(settings.exclude), list(settings.shallow),
-                      list(settings.keep), settings.cutoff, NOW, TIMES.stamp)
+                      list(settings.keep), CUTOFF, NOW, TIMES.stamp)
     mirror_tree(str(src), str(tgt), components(), TIMES, dry_run=False)
 
     expected = {rel: (content.replace(str(tmp_path / "oracle"), str(tmp_path / "package")), mtime)
@@ -306,12 +307,12 @@ def test_mirror_dry_run_writes_nothing(tmp_path):
 
 def test_copy_decider_matches_testfilepairs(tmp_path):
     src, tgt = make_tree(tmp_path)
-    decider = notebook.NotebookCopyDecider(NOW, Settings().cutoff)
+    decider = notebook.NotebookCopyDecider(NOW, Settings().window)
     seen = set()
     oracle_tfp = oracle.make_testfilepairs(NOW)
     for path in [p for p in src.rglob("*") if p.is_file()] + [src / "missing.txt"]:
         target = tgt / path.relative_to(src)
         decision = decider.decide(str(path), str(target))
         seen.add(decision)
-        assert decision.copies == bool(oracle_tfp(str(path), str(target), Settings().cutoff))
-    assert seen == set(CopyDecision)
+        assert decision.copies == bool(oracle_tfp(str(path), str(target), CUTOFF))
+    assert seen == set(CopyDecision) - {CopyDecision.SKIP_TOO_NEW}  # no --before in the notebook

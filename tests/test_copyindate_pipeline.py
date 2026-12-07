@@ -33,6 +33,17 @@ def make_machine(root: Path, diary_line: str) -> Path:
     return root
 
 
+def standard_config(tmp_path: Path, **changes) -> str:
+    """The project's copyindate.yml with log_dir (and any `changes`) pointed into tmp_path."""
+    import yaml
+    from copyindate.config import find_standard_config
+    values = yaml.safe_load(find_standard_config().read_text(encoding="utf-8"))
+    values.update({"log_dir": str(tmp_path / "logs"), **changes})
+    path = tmp_path / "copyindate.yml"
+    path.write_text(yaml.safe_dump(values), encoding="utf-8")
+    return str(path)
+
+
 def test_notebook_profile_is_the_default_and_matches_notebook_flags():
     parts = build_components(Settings(), TIMES)
     assert isinstance(parts.locator, notebook.FirstDriveLocator)
@@ -53,9 +64,9 @@ def test_component_override_and_unknown_names_raise():
 
 def test_load_settings_from_yaml(tmp_path):
     path = tmp_path / "c.yml"
-    path.write_text("direction: to_drive\ncutoff: 2021-03-04\nshallow: [Downloads]\n", encoding="utf-8")
+    path.write_text("direction: to_drive\nafter: 2021-03-04\nshallow: [Downloads]\n", encoding="utf-8")
     settings = load_settings(str(path), profile=None)
-    assert settings.cutoff == datetime.datetime(2021, 3, 4)
+    assert settings.after == datetime.date(2021, 3, 4)
     assert settings.shallow == ("Downloads",) and settings.direction == "to_drive"
     path.write_text("gdrive: G:/My Drive\n", encoding="utf-8")
     with pytest.raises(ValueError, match="unknown settings"):
@@ -98,7 +109,7 @@ def test_cli_dry_run_by_default(tmp_path):
     usb = make_machine(tmp_path / "usb", "a")
     local = make_machine(tmp_path / "local", "b")
     before = (local / "PortFiles" / "NLGFiles" / "NLGMassFiles" / "Diary.odt").read_bytes()
-    assert main(["--drive-root", str(usb), "--local-root", str(local)]) == 0
+    assert main(["--config", standard_config(tmp_path), "--drive-root", str(usb), "--local-root", str(local)]) == 0
     assert (local / "PortFiles" / "NLGFiles" / "NLGMassFiles" / "Diary.odt").read_bytes() == before
     assert (local / "PortFiles" / "note.txt").read_text() == "b"
 
@@ -116,7 +127,8 @@ def test_cli_to_drive_reverses_direction(tmp_path):
     drive = make_machine(tmp_path / "usb", "from drive")
     local = make_machine(tmp_path / "local", "from local")
     (local / "PortFiles" / "local_only.txt").write_text("x")
-    assert main(["--drive-root", str(drive), "--local-root", str(local), "--to", "drive", "--apply"]) == 0
+    assert main(["--config", standard_config(tmp_path), "--drive-root", str(drive), "--local-root", str(local),
+                 "--to", "drive", "--apply"]) == 0
     assert (drive / "PortFiles" / "local_only.txt").exists()
 
 
@@ -126,6 +138,7 @@ def test_git_folders_are_not_mirrored_with_standard_settings(tmp_path):
     (drive / "PortFiles" / "repo" / ".git").mkdir(parents=True)
     (drive / "PortFiles" / "repo" / ".git" / "HEAD").write_text("ref")
     (drive / "PortFiles" / "repo" / "paper.tex").write_text("tex")
-    assert main(["--drive-root", str(drive), "--local-root", str(local), "--apply"]) == 0
+    assert main(["--config", standard_config(tmp_path), "--drive-root", str(drive), "--local-root", str(local),
+                 "--apply"]) == 0
     assert (local / "PortFiles" / "repo" / "paper.tex").exists()
     assert not (local / "PortFiles" / "repo" / ".git").exists()

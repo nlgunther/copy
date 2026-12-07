@@ -1,17 +1,43 @@
 # Standard settings for `uv run copyindate`, found automatically at the project root.
-# Command-line options override them; anything not set here keeps the notebook's value.
+# Command-line options override them; anything not set here keeps its built-in default.
 # See docs/COPYINDATE.md for every key.
 
-direction: to_local          # to_local: drive -> local (default).  to_drive: local -> drive.  CLI: --to local|drive
-drive_root: 'D:\'            # the drive side; set to null to search drive letters for PortFiles, as the notebook did
+profile: modern              # modern (fixed rules) or notebook (exact replica of the old notebook)
+direction: to_local          # to_local: drive -> local.  to_drive: local -> drive.  CLI: --to local|drive
+drive_root: 'D:\'            # the drive side; null = search drive letters for PortFiles
 local_root: 'C:\Users\nlgun' # the local side
+log_dir: logs                # run log and copy reports, relative to this file
 
 # Folders under each root; all must exist on both sides.
 mass_subpath: PortFiles/NLGFiles/NLGMassFiles
 mirror_dirs: [PortFiles, Downloads, .ipynb_checkpoints]
 
-# Folder names never entered by the mirror: the notebook's list plus .git.
-# A repository is synced with git, not file by file: git makes its pack files read-only,
-# so copying over them fails, and copying newer files alone can orphan commits.
+# Source files are used only if modified in this window (inclusive). CLI: --after / --before.
+after: 2020-01-01            # the notebook's cutoff
+before: null
+
+# --- Mass files (entry-by-entry merge) ---------------------------------------
+mass_extension: .odt
+mass_skip_pattern: '(?i)\d{3}\d+|copy'   # names with 4+ digits (dated copies) or "copy" are left out
+skip_unchanged: true                     # leave a target mass file alone if it would not change
+
+match:                       # when two entries on the same date count as the same entry
+  threshold: 0.95            # word-set similarity at or above which they are the same...
+  max_differing_words: 1     # ...or at most this many significant words differ,
+  min_shared_words: 3        #    with at least this many significant words shared
+  max_word_shift: 1          # a shared word moving further than this keeps both (dog bites man)
+  sensitive_pattern: "[\\d_]|[^\\w'’-]"  # a differing word like this keeps both (numbers, passwords)
+  mask_words: 6              # words of an entry shown in the log, sensitive ones as ***
+  # stopwords: [a, an, the, ...]   # words that never count as significant; built-in list if omitted
+# The newer file (by modification time) wins a near-duplicate.
+
+# --- Folder copy --------------------------------------------------------------
+# Folder names never entered, matched exactly (ignoring case): the notebook's list,
+# plus .git (repositories are synced with git), virtual environments, and the
+# folder where --sync puts deleted files on drives without a Recycle Bin.
 exclude: [System Volume Information, RECYCLE.BIN, Recycled, Thumbs.db, NLGMassFiles,
-          PWPWeb, PWPWebdup, DjangoWebApps, .git]
+          PWPWeb, PWPWebdup, DjangoWebApps, .git, .venv, venv, _copyindate_deleted]
+shallow: [Downloads, Holidays, .ipynb_checkpoints, NLGMassFiles]   # copy their files, not their subfolders
+keep: [Kindle]                # ...unless this folder name is on the path
+skip_files: ['*.eml']         # file-name patterns never copied
+mtime_tolerance: 2            # seconds; FAT/exFAT drives store times in 2-second steps

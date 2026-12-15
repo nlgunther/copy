@@ -1,12 +1,22 @@
 # copy: backup tools for PortFiles and the mass files
 
 > **Use `copyindate`.** It replaces the old copy notebook and the earlier
-> `sync-agent` described further down. Full guide: [docs/COPYINDATE.md](docs/COPYINDATE.md).
+> `sync-agent` described further down.
+>
+> **The routine update, which is what the notebook did:**
 >
 > ```
-> uv run copyindate                 # dry run: D:\ -> C:\Users\nlgun with the rules in copyindate.yml
-> uv run copyindate --apply         # do it
-> uv run copyindate --to drive      # the other way
+> cd C:\Users\nlgun\personal\nlgcode\copy
+> uv run copyindate                 # 1. dry run, drive (D:) -> laptop: read what it would do
+> uv run copyindate --apply         # 2. do it
+> uv run copyindate --to drive      # the other way (FROM_USB = False): dry run, then add --apply
+> ```
+>
+> Step-by-step instructions, how to read the output, and the round trip:
+> [docs/COPYINDATE.md, "The routine update"](docs/COPYINDATE.md#the-routine-update-what-the-notebook-did).
+> For the notebook's exact behaviour, add `--config notebook.yml`.
+>
+> ```
 > uv run copyindate -fs --to drive --after 1900-01-01 --apply   # set up and fill a new drive
 > uv run copyindate -h              # every option
 > ```

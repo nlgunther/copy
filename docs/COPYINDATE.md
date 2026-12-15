@@ -18,7 +18,158 @@ There are two profiles:
 - **`notebook`** reproduces Run All Cells exactly, defects included, so results
   can be checked against the notebook.
 
-## Commands
+**New here?** Start with "The routine update" just below. It's the
+notebook's job, step by step.
+
+## The routine update: what the notebook did
+
+This is the everyday job. It's what Run All Cells in the old notebook did, done
+with one command.
+
+**What the notebook did on each run** (with `FROM_USB = True`):
+
+1. Found the USB drive: the first drive letter with a `PortFiles` folder at its root.
+2. **Merged the mass files.** For every `.odt` file in
+   `PortFiles\NLGFiles\NLGMassFiles` on both sides, it added the drive's new
+   dated entries to the laptop's copy. Files only on the drive were copied over.
+3. **Copied newer files** from the drive's `PortFiles`, `Downloads` and
+   `.ipynb_checkpoints` to the same folders under `C:\Users\nlgun`. It copied
+   only files that were missing or older on the laptop, and skipped the
+   excluded and shallow folders.
+
+With `FROM_USB = False`, the same thing happened in the other direction.
+`copyindate` does all three steps in one run, in the same order.
+
+### Step by step
+
+**1. Plug in the drive and check its letter.** `copyindate.yml` expects `D:\`
+(`drive_root`). If Windows gave it another letter, add `--drive-root E:\` (for
+example) to every command below.
+
+**2. Open a terminal in the project folder:**
+
+```
+cd C:\Users\nlgun\personal\nlgcode\copy
+```
+
+**3. Choose the direction:**
+
+| You want to | Notebook setting | Add to the command |
+|---|---|---|
+| bring the drive's changes to the laptop | `FROM_USB = True` | nothing (the default) |
+| bring the laptop's changes to the drive | `FROM_USB = False` | `--to drive` |
+
+**4. Dry run: see what would happen, change nothing.**
+
+```
+uv run copyindate
+```
+
+(or `uv run copyindate --to drive`)
+
+**5. Read the output.** These lines matter:
+
+| Line | What to check |
+|---|---|
+| `Run merge+mirror (merge): D:\ -> C:\Users\nlgun (dry run, …)` | the direction is the one you want, and it says **dry run** |
+| `Mass files: 2 source file(s) outside the date window, left out` | mass files not modified since `after` (2020-01-01) are skipped |
+| `Mass files: N written, M unchanged, P problems (dry run)` | N files would be rewritten; files with nothing new are left alone |
+| `… source version kept over near-duplicate: '…' / '…'` | an entry exists on both sides in slightly different wording; the newer file's wording wins |
+| `WARNING … kept both: …` | two similar entries both kept, because a number or password-like word differs, or words moved |
+| `WARNING … long-text anomaly …` | two long entries count as the same although several words differ |
+| `Mirror done: X copied, 0 problems (dry run); {…}` | one line per folder; X files would be copied |
+
+Numbers and password-like words show as `***` in these lines. The full detail
+of every run is in `logs\copyindate_<date>.log`.
+
+**6. Apply.** This writes to the target side only. The source side is only
+read. Rewritten mass files are backed up first, to `legacy\<name>_<date>.odt`
+in the mass-files folder, because `copyindate.yml` sets
+`components: {backup: legacy-folder}`.
+
+```
+uv run copyindate --apply
+```
+
+(or `uv run copyindate --to drive --apply`)
+
+**7. Check the result.**
+- **Last line:** it should show no `ERROR … problem(s)` line. The exit code is
+  0 on success and 1 if any file had a problem.
+- **Problems:** they're listed as warnings during the run, and in
+  `logs\<date-time>_<folder>_problems.txt`.
+- **Copies:** everything copied is listed in `logs\<date-time>_<folder>_copied.txt`.
+- **Undoing a mass-file merge:** copy the file back from the `legacy\` folder.
+
+### Keeping both machines up to date (round trip)
+
+When both the drive and the laptop have new work, run the two directions one
+after the other, drive → laptop first:
+
+```
+uv run copyindate --apply
+uv run copyindate --to drive --apply
+```
+
+The first run brings the drive's new entries and files to the laptop. The
+second then takes the combined result back to the drive. Dry-run each
+direction first, as in steps 4 and 5.
+
+### Updating only part
+
+| Only | Run |
+|---|---|
+| the mass files | `uv run copyindate --only merge --apply` |
+| the folders (`PortFiles`, `Downloads`, `.ipynb_checkpoints`) | `uv run copyindate --only mirror --apply` |
+| files changed since a date | add `--after 2026-12-01` |
+
+### Doing exactly what the notebook did
+
+`copyindate.yml` uses the `modern` rules, which fix the notebook's defects (see
+"The `modern` merge rules" below). To get the notebook's own behaviour, defects
+included, use the ready-made `notebook.yml`:
+
+```
+uv run copyindate --config notebook.yml            # dry run
+uv run copyindate --config notebook.yml --apply
+```
+
+It searches for the drive as the notebook did, rewrites every shared mass file,
+keeps no backups and uses the notebook's exclude list. Two cautions:
+
+- That exclude list doesn't skip `.git` folders, so git repositories under
+  `PortFiles` are copied file by file. That can fail on read-only git files, or
+  orphan commits on the target.
+- One deliberate difference remains: mass files older than the `after` date
+  (2020-01-01) are skipped, where the notebook merged them. Add
+  `--after 1900-01-01` to include them.
+
+### Notebook settings and where they went
+
+| In the notebook | In copyindate |
+|---|---|
+| `FROM_USB = True` / `False` | default / `--to drive` (`direction:` in `copyindate.yml`) |
+| `SAVE_LEGACY` | `components: {backup: legacy-folder}` or `{backup: none}` |
+| the drive search for `PortFiles` | `drive_root: 'D:\'` (or `null` to search), `--drive-root` |
+| the local root, the parent of `runjupyter` | `local_root: 'C:\Users\nlgun'`, `--local-root` |
+| `'PortFiles Downloads .ipynb_checkpoints'` | `mirror_dirs:` |
+| `NLGFiles\NLGMassFiles` | `mass_subpath:` |
+| `cutoff = datetime(2020,1,1)` | `after:`, `--after` |
+| `exclude`, `shallow_list`, `keep_list` | `exclude:`, `shallow:`, `keep:` |
+| `sim_thresh = 0.95` | `match: threshold:` (`modern`), `threshold:` (`notebook`) |
+| the name filter `\d{3}\d+\|copy` | `mass_skip_pattern:` |
+| `copied_<date>.txt`, `problems_<date>.txt` in each target folder | `logs\` (`modern`); target folders (`notebook`) |
+
+### If it stops
+
+| Message | Meaning and fix |
+|---|---|
+| `Missing folders: [...]` | a folder pair is missing on one side. Wrong drive letter: use `--drive-root`. A new, empty drive: see "Setting up a new drive". |
+| `Expected one drive with a top-level PortFiles folder` | `drive_root` is `null` and no drive, or several, have `PortFiles`: set `drive_root` or use `--drive-root`. |
+| `ERROR … N problem(s)` | the run finished; N files couldn't be read or copied. See the warnings and `logs\…_problems.txt`. |
+| `Copy failed: … Permission denied` | the target file is read-only or open in another program. |
+
+## All commands
 
 ```
 uv run copyindate                       # dry run: drive -> local; shows what would happen
@@ -33,6 +184,7 @@ uv run copyindate --profile notebook    # the exact notebook behaviour
 uv run copyindate -fs --to drive --apply   # create missing folders on the target first (new drive)
 ```
 
+- Without `--apply`, every command is a dry run that changes nothing.
 - Command-line options override `copyindate.yml`.
 - `--filecopy-all` and `--sync` can't be combined.
 - Exit code: 0 on success, 1 if any file was recorded as a problem, 2 if a sync was cancelled.
@@ -42,7 +194,8 @@ uv run copyindate -fs --to drive --apply   # create missing folders on the targe
 | To | Run |
 |---|---|
 | back up the laptop to the drive | `uv run copyindate --to drive --apply` |
-| bring the drive's changes to the laptop | `uv run copyindate --apply` |
+| bring the drive's changes to the laptop (the notebook's usual run) | `uv run copyindate --apply` |
+| do exactly what the notebook did | `uv run copyindate --config notebook.yml --apply` |
 | update only the mass files | `uv run copyindate --only merge --apply` |
 | update only the folders | `uv run copyindate --only mirror --apply` |
 | use another drive or folder as the "drive" end | add `--drive-root E:\` (or any folder, e.g. `C:\Backup`) |

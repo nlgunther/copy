@@ -41,3 +41,4 @@ shallow: [Downloads, Holidays, .ipynb_checkpoints, NLGMassFiles]   # copy their 
 keep: [Kindle]                # ...unless this folder name is on the path
 skip_files: ['*.eml']         # file-name patterns never copied
 mtime_tolerance: 2            # seconds; FAT/exFAT drives store times in 2-second steps
+components: {backup: legacy-folder}

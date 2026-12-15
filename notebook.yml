@@ -1,0 +1,17 @@
+# Settings that make copyindate do exactly what the old notebook did, defects included.
+# Use it to compare results with copyindate091926_newmachine_one_run_path.ipynb:
+#     uv run copyindate --config notebook.yml            (dry run)
+#     uv run copyindate --config notebook.yml --apply
+# For everyday use, prefer copyindate.yml (the modern rules).
+
+profile: notebook            # the notebook's own rules, defects D1-D14 included
+direction: to_local          # FROM_USB = True; use --to drive for FROM_USB = False
+drive_root: null             # search drive letters for the first one with PortFiles, as the notebook did
+local_root: 'C:\Users\nlgun' # the notebook's parent folder of runjupyter
+log_dir: logs                # run log only; notebook reports still go into the target folders
+
+after: 2020-01-01            # the notebook's cutoff
+skip_unchanged: false        # rewrite every merged mass file, as the notebook did
+components: {backup: none}   # SAVE_LEGACY = False
+# exclude, shallow and keep are left out on purpose: the built-in values are the
+# notebook's own lists. Note that they do NOT exclude .git, as the notebook did not.

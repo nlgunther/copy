@@ -90,6 +90,8 @@ the locator to `explicit`.
 
 ## 5. Recent Decisions & Rationale
 
+- **2026-12-11:** docs/COPYINDATE.md opens with "The routine update": the notebook's job, step by step (direction, dry run, reading the output, apply, check, round trip), plus a notebook-to-copyindate settings map. Also added `notebook.yml` for the notebook's exact behaviour (Ken).
+
 - **2026-12-05:** `--file-setup` (`-fs`) and `dir_setup.py`, for setting up new
   drives (Ken). They create only missing target folders, never the root or
   source folders, and do it even in a dry run, since they're empty folders.

@@ -1,6 +1,6 @@
 # KT — copy (copyindate + sync-agent)
 
-> Last updated: 2026-12-15T12:55 | Trigger: manual | Staleness: Fresh
+> Last updated: 2026-12-16T13:00 | Trigger: manual | Staleness: Fresh
 
 ⚠️ HIL NOTICE — 2026-12-05
 Still open from the morning: confirm retiring `sync_agent` and `docs/sync_agent_handoff.md`.
@@ -99,14 +99,11 @@ the locator to `explicit`.
   copies of source-only mass files and failed writes are now recorded as problems. pytest moved
   to the `test` extra; `setup.cfg` (stale `packages = sync_agent`) removed. Ken accepts the
   preamble loss from the 2026-12-07 apply, since the legacy copies hold the originals.
-
 - **2026-12-11:** docs/COPYINDATE.md opens with "The routine update": the notebook's job, step by step (direction, dry run, reading the output, apply, check, round trip), plus a notebook-to-copyindate settings map. Also added `notebook.yml` for the notebook's exact behaviour (Ken).
-
 - **2026-12-05:** `--file-setup` (`-fs`) and `dir_setup.py`, for setting up new
   drives (Ken). They create only missing target folders, never the root or
   source folders, and do it even in a dry run, since they're empty folders.
   The README now points to copyindate.
-
 - **2026-12-05 (Ken, modern rules):**
   - Two entries are the same if at most 1 significant word differs (with at
     least 3 shared; the 3 was Claude's addition) OR their similarity is ≥ 0.95.
@@ -121,7 +118,6 @@ the locator to `explicit`.
     untouched.
   - `--filecopy-all` applies the name filter.
   - `modern` is the default profile.
-
 - **2026-12-05:** First real run, D: -> C:, done. The second run hit
   "Permission denied" on read-only git pack files and rewrote one mass file
   again. The cause is D11+D14: with a new hash seed per process, a
@@ -129,17 +125,18 @@ the locator to `explicit`.
   standard `copyindate.yml` (direction, both roots, `.git` excluded); `--to
   local|drive`, default local, replaces `--reverse`; "usb" renamed "drive"
   throughout; failed mirror copies are logged as warnings.
-
 - **2026-12-05:** A target mass file with nothing to add is left alone. The
   `skip_unchanged` setting defaults to true (Ken). "Nothing to add" is a per-date
   multiset comparison after the writer's clean-up. `skip_unchanged: false`
   restores the notebook's rewrite-everything behaviour for exact comparisons.
-
 - **2026-12-05:** New package `copyindate` in this repo rather than reworking
   `sync_agent` (Ken chose option b). Its plugin design lets a defect-for-defect
   `notebook` profile coexist with a fixed one.
 - **2026-12-05:** Built the core and the `notebook` profile first. This defers
   the D10, D12 and D13 decisions to the `modern` profile.
+
+<details><summary>Older decisions (archived 2026-12-16)</summary>
+
 - **2026-12-05:** Found D14. The notebook's `np.apply_along_axis` takes its
   dtype from the first score, and `similarity` returns the int 0 when nothing
   is shared, so every score is truncated and near-duplicates are added. The
@@ -151,6 +148,8 @@ the locator to `explicit`.
   - read errors keep their cause;
   - a failed write is reported instead of stopping the run;
   - target folders are created only when a file is copied (same as the notebook).
+
+</details>
 
 ## 6. Open Questions & Blockers
 
@@ -179,6 +178,8 @@ the locator to `explicit`.
 
 2026-12-15T12:55 | manual | Fresh: review fixes (copying legacy backup, failed copies reported),
 pyproject tidied, setup.cfg removed, sections 3-7 brought up to date; 177 tests pass on Linux.
+2026-12-16T13:00 | manual (\ukt) | Fresh: review fixes committed (fe7c5bf); section 5 trimmed to 8
+entries, 4 oldest archived. HIL notice on sync_agent retirement still open.
 2026-12-05T12:35 | manual | Fresh: added --file-setup/-fs and dir_setup.py; 175 tests pass on Linux.
 2026-12-05T12:15 | manual | Fresh: added the `modern` profile (default), `--sync`, `--filecopy-all`,
 `--after`/`--before`, the run log, all rules in copyindate.yml; 165 tests pass on Linux.

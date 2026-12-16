@@ -3,6 +3,8 @@
 > **Use `copyindate`.** It replaces the old copy notebook and the earlier
 > `sync-agent` described further down.
 >
+> **New machine?** See [docs/NEW_MACHINE.md](docs/NEW_MACHINE.md) for installing with uv.
+>
 > **The routine update, which is what the notebook did:**
 >
 > ```

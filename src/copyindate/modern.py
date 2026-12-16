@@ -10,11 +10,13 @@ Differences from notebook.py, by component:
     ModernCopyDecider  skip rules by file-name pattern; 2 s timestamp tolerance (FAT/exFAT)
     LogDirReportWriter reports go to the log folder, not into the target roots
     StrictDriveLocator fails when several drives have the marker folder (D8)
+    LegacyCopyBackup   copies (not moves) the target to legacy/, never reusing a name
 """
 import datetime
 import fnmatch
 import os
 import re
+import shutil
 import string
 from dataclasses import dataclass, field
 from enum import Enum
@@ -254,6 +256,32 @@ class ModernOdtStore:
         temporary = path.with_name(f".~{path.name}.tmp")
         doc.save(str(temporary))
         os.replace(temporary, path)   # a crash mid-save leaves the old file intact
+
+
+class LegacyCopyBackup:
+    """Copy the target to legacy/<stem>_<YYYY_MM_DD><ext> before it is rewritten.
+
+    A copy, not a move: the store reads the target's text before the first date
+    while writing, so the file must still be there. A second backup on the same
+    day gets the time added, so it never overwrites the first.
+
+    Example:
+        LegacyCopyBackup().backup(Path("Diary.odt"), times)
+        # -> legacy/Diary_2026_12_15.odt, or legacy/Diary_2026_12_15_143005.odt if that exists
+    """
+
+    def __init__(self, folder_name: str = "legacy"):
+        self.folder_name = folder_name
+
+    def backup(self, target_path: Path, times: RunTimes) -> None:
+        legacy = target_path.parent / self.folder_name
+        legacy.mkdir(exist_ok=True)
+        archived = legacy / f"{target_path.stem}_{times.stamp}{target_path.suffix}"
+        if archived.exists():
+            archived = legacy / f"{target_path.stem}_{times.now:%Y_%m_%d_%H%M%S}{target_path.suffix}"
+        if archived.exists():
+            raise FileExistsError(f"backup {archived} already exists; {target_path.name} not rewritten")
+        shutil.copy2(target_path, archived)
 
 
 # --- mirror -------------------------------------------------------------------------

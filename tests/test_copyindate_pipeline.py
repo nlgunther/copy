@@ -7,7 +7,7 @@ import pytest
 from odf import teletype, text
 from odf.opendocument import OpenDocumentText
 
-from copyindate import notebook
+from copyindate import modern, notebook
 from copyindate.cli import main
 from copyindate.config import Settings, build_components, load_settings
 from copyindate.interfaces import RunTimes
@@ -53,6 +53,8 @@ def test_notebook_profile_is_the_default_and_matches_notebook_flags():
 
 def test_component_override_and_unknown_names_raise():
     assert isinstance(build_components(Settings(components={"backup": "legacy-folder"}), TIMES).backup,
+                      modern.LegacyCopyBackup)
+    assert isinstance(build_components(Settings(components={"backup": "legacy-move"}), TIMES).backup,
                       notebook.LegacyFolderBackup)
     with pytest.raises(ValueError, match="unknown backup"):
         build_components(Settings(components={"backup": "nope"}), TIMES)

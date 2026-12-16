@@ -183,3 +183,44 @@ def test_strict_locator(tmp_path):
     with pytest.raises(LookupError, match="Expected one drive"):
         StrictDriveLocator("home", candidates=[str(d) for d in drives]).locate()
     assert StrictDriveLocator("home", candidates=[str(drives[1])]).locate().drive == str(drives[1])
+
+
+# --- legacy backup ------------------------------------------------------------------
+
+def _odt(path: Path, paragraphs: list[str]) -> None:
+    doc = OpenDocumentText()
+    for line in paragraphs:
+        paragraph = text.P()
+        teletype.addTextToElement(paragraph, line)
+        doc.text.addElement(paragraph)
+    doc.save(str(path))
+
+
+def _merge_once(tmp_path: Path, now: datetime.datetime):
+    from copyindate.config import Settings, build_components
+    from copyindate.interfaces import RunTimes
+    from copyindate.merge import merge_folder
+    times = RunTimes(now=now, today=now.date())
+    parts = build_components(Settings(profile="modern", components={"backup": "legacy-folder"}, after=None), times)
+    return merge_folder(tmp_path / "s", tmp_path / "t", parts, times, dry_run=False)
+
+
+def test_legacy_backup_keeps_preamble_and_never_reuses_a_name(tmp_path):
+    (tmp_path / "s").mkdir(), (tmp_path / "t").mkdir()
+    _odt(tmp_path / "t" / "info.odt", ["Header text", "<1/1/2024>old entry in the target"])
+    _odt(tmp_path / "s" / "info.odt", ["<1/2/2024>first new entry from the source"])
+    _merge_once(tmp_path, NOW)
+    assert ModernOdtStore().parse(tmp_path / "t" / "info.odt").preamble.strip() == "Header text"
+    _odt(tmp_path / "s" / "info.odt", ["<1/3/2024>second new entry from the source"])
+    _merge_once(tmp_path, NOW + datetime.timedelta(hours=1))
+    assert sorted(p.name for p in (tmp_path / "t" / "legacy").iterdir()) == [
+        "info_2026_12_05.odt", "info_2026_12_05_130000.odt"]
+
+
+def test_failed_unique_copy_is_a_problem_not_a_crash(tmp_path, monkeypatch):
+    import shutil
+    (tmp_path / "s").mkdir(), (tmp_path / "t").mkdir()
+    _odt(tmp_path / "s" / "new.odt", ["<1/2/2024>entry"])
+    monkeypatch.setattr(shutil, "copy2", lambda *a: (_ for _ in ()).throw(PermissionError("locked")))
+    report = _merge_once(tmp_path, NOW)
+    assert report.copied_unique == [] and report.problems[0][0] == "new.odt"

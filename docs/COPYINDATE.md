@@ -85,7 +85,8 @@ of every run is in `logs\copyindate_<date>.log`.
 **6. Apply.** This writes to the target side only. The source side is only
 read. Rewritten mass files are backed up first, to `legacy\<name>_<date>.odt`
 in the mass-files folder, because `copyindate.yml` sets
-`components: {backup: legacy-folder}`.
+`components: {backup: legacy-folder}`. The file is copied, so it stays in
+place; a second backup on the same day gets the time added to its name.
 
 ```
 uv run copyindate --apply
@@ -149,7 +150,7 @@ keeps no backups and uses the notebook's exclude list. Two cautions:
 | In the notebook | In copyindate |
 |---|---|
 | `FROM_USB = True` / `False` | default / `--to drive` (`direction:` in `copyindate.yml`) |
-| `SAVE_LEGACY` | `components: {backup: legacy-folder}` or `{backup: none}` |
+| `SAVE_LEGACY` | `components: {backup: legacy-folder}` or `{backup: none}`; `legacy-move` is the notebook's exact rename |
 | the drive search for `PortFiles` | `drive_root: 'D:\'` (or `null` to search), `--drive-root` |
 | the local root, the parent of `runjupyter` | `local_root: 'C:\Users\nlgun'`, `--local-root` |
 | `'PortFiles Downloads .ipynb_checkpoints'` | `mirror_dirs:` |
@@ -347,7 +348,7 @@ target repositories to the Recycle Bin.
 | `selector` | fixed filter | `mass_skip_pattern` |
 | `store` | `notebook-odt` | `modern-odt` |
 | `merger` | `notebook` | `modern` |
-| `backup` | `none` (or `legacy-folder`) | the same |
+| `backup` | `none` (or `legacy-move`: the notebook's rename, which loses text before the first date with the `modern` store) | `none` (or `legacy-folder`: a copy, never overwriting an earlier backup) |
 | `dir_rules` | `notebook`: regex search | `exact` |
 | `decider` | `notebook`: `testfilepairs` | `modern`: `skip_files`, `mtime_tolerance` |
 | `reporter` | `notebook`: reports in target roots | `log-dir` |

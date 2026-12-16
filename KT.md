@@ -1,6 +1,6 @@
 # KT — copy (copyindate + sync-agent)
 
-> Last updated: 2026-12-05T12:35 | Trigger: manual | Staleness: Fresh
+> Last updated: 2026-12-15T12:55 | Trigger: manual | Staleness: Fresh
 
 ⚠️ HIL NOTICE — 2026-12-05
 Still open from the morning: confirm retiring `sync_agent` and `docs/sync_agent_handoff.md`.
@@ -51,7 +51,9 @@ Current status: Active Development
 - Notebook (authoritative): `C:\Users\nlgun\runjupyter\copyindate091926_newmachine_one_run_path.ipynb`.
   The nbconvert export is the `.py` beside it.
 - Defect study and the earlier plan: `runjupyter\DEFECTS_STUDY.md` (D1–D13), `runjupyter\PLAN.md` (rev 2).
-- The original PyLibNLG libraries are in `oldcode/` and copied into `tests/legacy_oracle/`.
+- The original PyLibNLG libraries are frozen in `tests/legacy_oracle/`; the `oldcode/` originals were
+  deleted 2026-12-15 and remain in git history. `old_code/copyindate2code.py` is the notebook export;
+  the root `copyindate2code.py` is an earlier standalone script (October).
 - Usage: `docs/COPYINDATE.md`.
 
 ## 4. Architecture & Key Files
@@ -63,7 +65,7 @@ src/copyindate/
   mirror.py       job B core: os.walk + DirRules + CopyDecider + ReportWriter
   notebook.py     `notebook` plugin set: exact ports of the notebook and PyLibNLG code
   modern.py       `modern` plugin set: EntryMatcher/ModernMerger, ModernOdtStore, ExactDirRules,
-                  ModernCopyDecider, LogDirReportWriter, StrictDriveLocator
+                  ModernCopyDecider, LogDirReportWriter, StrictDriveLocator, LegacyCopyBackup
   sync.py         --sync: plan_sync (read-only) / apply_sync; recycle() via send2trash
   dir_setup.py    ensure_folders: create missing target folders (--file-setup / -fs); also python -m
   config.py       Settings (notebook defaults), REGISTRY seam->name->factory, PROFILES, YAML loader
@@ -89,6 +91,14 @@ The seams are `locator`, `selector`, `store`, `merger`, `backup`, `dir_rules`,
 the locator to `explicit`.
 
 ## 5. Recent Decisions & Rationale
+
+- **2026-12-15 (review):** `backup: legacy-folder` now copies the target to `legacy\` instead of
+  moving it. The move made the `modern` store lose the text before the first date, because it
+  reads that text from the target while writing. A second backup on the same day gets the time
+  in its name instead of being skipped. The notebook's exact rename is `legacy-move`. Failed
+  copies of source-only mass files and failed writes are now recorded as problems. pytest moved
+  to the `test` extra; `setup.cfg` (stale `packages = sync_agent`) removed. Ken accepts the
+  preamble loss from the 2026-12-07 apply, since the legacy copies hold the originals.
 
 - **2026-12-11:** docs/COPYINDATE.md opens with "The routine update": the notebook's job, step by step (direction, dry run, reading the output, apply, check, round trip), plus a notebook-to-copyindate settings map. Also added `notebook.yml` for the notebook's exact behaviour (Ken).
 
@@ -146,20 +156,20 @@ the locator to `explicit`.
 
 1. Run a characterisation check against real data: the notebook and
    `copyindate --profile notebook` on copies of the same folders. Owner: Ken. Added 2026-12-05.
-2. Decisions the `modern` profile needs (from PLAN.md §11):
+2. ~~Decisions the `modern` profile needs (from PLAN.md §11):
    - D10: keep the text before the first date, fail on it, or drop it;
    - D12: add an epsilon or not;
    - strict `%m/%d/%Y` dates or `dateutil`;
-   - legacy backup on by default.
-   Owner: Ken. Added 2026-12-05.
-3. Tests so far have run on Linux only; they need a Windows run
-   (`uv run --extra test pytest tests -q`). Owner: Ken. Added 2026-12-05.
+   - legacy backup on by default.~~
+   Resolved: D10 keep, D12 epsilon, strict dates; legacy backup is on in `copyindate.yml`. Owner: Ken. Added 2026-12-05.
+3. ~~Tests so far have run on Linux only; they need a Windows run
+   (`uv run --extra test pytest tests -q`).~~ Passed on Windows 2026-12-07. Owner: Ken. Added 2026-12-05.
 4. Retire `sync_agent` and `docs/sync_agent_handoff.md`? Owner: Ken. Added 2026-12-05.
 
 ## 7. Next Steps
 
-0. Ken: run `uv sync` (adds send2trash), the tests, then `uv run copyindate -v` (dry run, modern).
-   Check the log for kept-both cases and long-text anomalies before `--apply`.
+0. Offered, not yet decided by Ken: a `DRY RUN` banner at the start and end of every dry run, and
+   masking only the digit/symbol part of a log word (`1)Wells` -> `***Wells`).
 1. Try `--sync` as a dry run first; recycle() and the removable-drive check have not run on Windows yet.
 2. Watch the false-positive rate of the sensitive-word guard (dates, amounts in entries) and tune `match:`.
 3. Add a `calibrate` helper for similarity thresholds once alternative measures exist.
@@ -167,6 +177,8 @@ the locator to `explicit`.
 
 ## 8. Last Updated
 
+2026-12-15T12:55 | manual | Fresh: review fixes (copying legacy backup, failed copies reported),
+pyproject tidied, setup.cfg removed, sections 3-7 brought up to date; 177 tests pass on Linux.
 2026-12-05T12:35 | manual | Fresh: added --file-setup/-fs and dir_setup.py; 175 tests pass on Linux.
 2026-12-05T12:15 | manual | Fresh: added the `modern` profile (default), `--sync`, `--filecopy-all`,
 `--after`/`--before`, the run log, all rules in copyindate.yml; 165 tests pass on Linux.

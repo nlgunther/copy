@@ -236,7 +236,7 @@ def test_merge_folder_dry_run_writes_nothing(tmp_path):
 
 def test_legacy_folder_backup_moves_target_first(tmp_path):
     src, tgt = make_mass_folders(tmp_path, random.Random(5))
-    merge_folder(src, tgt, components(components={"backup": "legacy-folder"}), TIMES, dry_run=False,
+    merge_folder(src, tgt, components(components={"backup": "legacy-move"}), TIMES, dry_run=False,
                  skip_unchanged=False)
     assert (tgt / "legacy" / "Diary_2026_12_05.odt").exists() and (tgt / "Diary.odt").exists()
 

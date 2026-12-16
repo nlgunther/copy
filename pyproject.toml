@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sync-agent"
 version = "1.0.0"
-description = "Professional segmented ODF and file sync utility"
+description = "copyindate: merge dated-line .odt mass files and mirror folders between a drive and the local machine (plus the older sync-agent)"
 requires-python = ">=3.10"
 dependencies = [
     "odfpy",
@@ -14,11 +14,10 @@ dependencies = [
     "pyyaml",
     "send2trash",
     "pywin32; platform_system=='Windows'",
-    "pytest>=9.1.1",
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "numpy"]  # numpy: only the legacy oracle in tests/legacy_oracle needs it
+test = ["pytest>=9.1.1", "numpy"]  # numpy: only the legacy oracle in tests/legacy_oracle needs it
 
 [project.scripts]
 sync-agent = "sync_agent.cli:main"

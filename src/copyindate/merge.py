@@ -43,9 +43,12 @@ def merge_folder(source_dir: Path, target_dir: Path, parts: Components, times: R
 
     for name in unique:
         logger.debug("Copy unique source file {}", name)
-        if not dry_run:
-            shutil.copy2(source_dir / name, target_dir / name)
-        report.copied_unique.append(name)
+        try:
+            if not dry_run:
+                shutil.copy2(source_dir / name, target_dir / name)
+            report.copied_unique.append(name)
+        except OSError as e:   # one failed copy must not stop the merge; it is reported
+            report.problems.append((name, f"{type(e).__name__}: {e}"))
 
     merged = _merge_common(source_dir, target_dir, common, parts, report)
 
@@ -56,10 +59,13 @@ def merge_folder(source_dir: Path, target_dir: Path, parts: Components, times: R
             continue
         target_path = target_dir / name
         logger.debug("Write merged file {}", target_path)
-        if not dry_run:
-            parts.backup.backup(target_path, times)
-            parts.store.write(target_path, data)
-        report.written.append(name)
+        try:
+            if not dry_run:
+                parts.backup.backup(target_path, times)
+                parts.store.write(target_path, data)
+            report.written.append(name)
+        except OSError as e:   # e.g. a locked file or a backup that could not be made
+            report.problems.append((name, f"{type(e).__name__}: {e}"))
 
     for name, error in report.problems:
         logger.warning("Merge problem in {}: {}", name, error)

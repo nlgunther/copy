@@ -101,7 +101,8 @@ REGISTRY: dict[str, dict[str, Factory]] = {
     },
     "backup": {
         "none": lambda s, t: notebook.NoBackup(),
-        "legacy-folder": lambda s, t: notebook.LegacyFolderBackup(),
+        "legacy-folder": lambda s, t: modern.LegacyCopyBackup(),
+        "legacy-move": lambda s, t: notebook.LegacyFolderBackup(),   # the notebook's exact SAVE_LEGACY
     },
     "dir_rules": {
         "notebook": lambda s, t: notebook.NotebookDirRules(s.exclude, s.shallow, s.keep),

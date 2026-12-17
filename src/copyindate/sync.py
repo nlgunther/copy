@@ -24,6 +24,7 @@ from typing import Callable
 from loguru import logger
 
 from .interfaces import Components, CopyDecision, MirrorReport, RunTimes
+from .mirror import DEFAULT_LARGE_BYTES, copy_or_hold
 
 DELETED_FOLDER = "_copyindate_deleted"   # Recycle Bin stand-in on removable drives
 SKIPPED_BY_RULE = {CopyDecision.SKIP_RULE, CopyDecision.SKIP_TOO_OLD, CopyDecision.SKIP_TOO_NEW,
@@ -99,24 +100,16 @@ def _files_under(folder: str, parts: Components) -> list[str]:
 
 
 def apply_sync(plan: SyncPlan, parts: Components, times: RunTimes, overwrite_newer: bool,
-               dry_run: bool, trash: Callable[[str, str, RunTimes], None] | None = None) -> MirrorReport:
-    """Carry out a plan. Newer target files are overwritten only if overwrite_newer."""
+               dry_run: bool, trash: Callable[[str, str, RunTimes], None] | None = None,
+               large_bytes: int = DEFAULT_LARGE_BYTES) -> MirrorReport:
+    """Carry out a plan. Newer target files are overwritten only if overwrite_newer;
+    files of at least large_bytes are held back in report.large."""
     trash = trash or recycle
     report = MirrorReport()
     copies = plan.copies + (plan.newer_in_target if overwrite_newer else [])
     report.kept_newer = [] if overwrite_newer else [target for _, target in plan.newer_in_target]
     for source, target in copies:
-        line = f"source: {source}; target: {target}"
-        if dry_run:
-            report.copied.append(line)
-            continue
-        try:
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            shutil.copy2(source, target)
-            report.copied.append(line)
-        except Exception as e:  # one failure must not stop the sync; it is reported
-            logger.warning("Copy failed: {} {}", line, e)
-            report.problems.append(f"{line} {e}")
+        copy_or_hold(source, target, report, dry_run, large_bytes)
     for path in plan.deletions:
         if dry_run:
             report.deleted.append(path)
@@ -130,8 +123,8 @@ def apply_sync(plan: SyncPlan, parts: Components, times: RunTimes, overwrite_new
     if not dry_run:
         _remove_empty_folders(plan)
         parts.reporter.write(plan.target_root, report, times)
-    logger.info("Sync {} -> {}: {} copied, {} deleted, {} newer kept, {} problems{}", plan.source_root,
-                plan.target_root, len(report.copied), len(report.deleted), len(report.kept_newer),
+    logger.info("Sync {} -> {}: {} copied, {} large held back, {} deleted, {} newer kept, {} problems{}",
+                plan.source_root, plan.target_root, len(report.copied), len(report.large), len(report.deleted), len(report.kept_newer),
                 len(report.problems), " (dry run)" if dry_run else "")
     return report
 

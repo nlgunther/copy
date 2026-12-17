@@ -22,6 +22,7 @@ test = ["pytest>=9.1.1", "numpy"]  # numpy: only the legacy oracle in tests/lega
 [project.scripts]
 sync-agent = "sync_agent.cli:main"
 copyindate = "copyindate.cli:main"
+bigfiles = "copyindate.bigfiles:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

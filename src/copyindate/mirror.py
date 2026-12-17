@@ -13,12 +13,15 @@ from collections import Counter
 
 from loguru import logger
 
-from .interfaces import Components, MirrorReport, RunTimes
+from .bigfiles import DEFAULT_LARGE_GB, in_gb, to_bytes
+from .interfaces import Components, LargeFile, MirrorReport, RunTimes
+
+DEFAULT_LARGE_BYTES = to_bytes(DEFAULT_LARGE_GB)
 
 
 def mirror_tree(source_root: str, target_root: str, parts: Components,
-                times: RunTimes, dry_run: bool) -> MirrorReport:
-    """Copy stale and missing files from source_root to target_root.
+                times: RunTimes, dry_run: bool, large_bytes: int = DEFAULT_LARGE_BYTES) -> MirrorReport:
+    """Copy stale and missing files from source_root to target_root, holding back large ones.
 
     Example:
         mirror_tree(r"D:\\PortFiles", r"C:\\Users\\nlgun\\PortFiles", parts, times, dry_run=False)
@@ -37,17 +40,33 @@ def mirror_tree(source_root: str, target_root: str, parts: Components,
             decision = parts.decider.decide(source, target)
             decisions[decision] += 1
             if decision.copies:
-                _copy(source, target, report, dry_run)
+                copy_or_hold(source, target, report, dry_run, large_bytes)
     report.decisions = dict(decisions)
     if not dry_run:
         parts.reporter.write(target_root, report, times)
-    logger.info("Mirror done: {} copied, {} problems{}; {}", len(report.copied),
-                len(report.problems), " (dry run)" if dry_run else "",
+    logger.info("Mirror done: {} copied, {} large held back, {} problems{}; {}", len(report.copied),
+                len(report.large), len(report.problems), " (dry run)" if dry_run else "",
                 {d.name: n for d, n in decisions.items()})
     return report
 
 
-def _copy(source: str, target: str, report: MirrorReport, dry_run: bool) -> None:
+def copy_or_hold(source: str, target: str, report: MirrorReport, dry_run: bool, large_bytes: int) -> None:
+    """Copy one file, unless it is at least large_bytes: then record it in report.large instead."""
+    try:
+        size = os.path.getsize(source)
+    except OSError as e:
+        logger.warning("Cannot read the size of {}: {}", source, e)
+        report.problems.append(f"source: {source}; target: {target} {e}")
+        return
+    if size >= large_bytes:
+        logger.warning("Large file held back: {} ({})", source, in_gb(size))
+        report.large.append(LargeFile(source, target, size))
+        return
+    copy_file(source, target, report, dry_run)
+
+
+def copy_file(source: str, target: str, report: MirrorReport, dry_run: bool) -> None:
+    """Copy one file whatever its size, recording the result in the report."""
     line = f"source: {source}; target: {target}"
     logger.debug("Copy {}", line)
     if dry_run:
@@ -64,7 +83,7 @@ def _copy(source: str, target: str, report: MirrorReport, dry_run: bool) -> None
 
 
 def copy_selected(source_dir: str, target_dir: str, names: list[str], parts: Components,
-                  times: RunTimes, dry_run: bool) -> MirrorReport:
+                  times: RunTimes, dry_run: bool, large_bytes: int = DEFAULT_LARGE_BYTES) -> MirrorReport:
     """File-level copy of the named files in one folder (top level only): --filecopy-all
     uses this for the mass files in place of the entry-by-entry merge."""
     logger.info("File copy {} -> {} ({} files)", source_dir, target_dir, len(names))
@@ -75,10 +94,10 @@ def copy_selected(source_dir: str, target_dir: str, names: list[str], parts: Com
         decision = parts.decider.decide(source, target)
         decisions[decision] += 1
         if decision.copies:
-            _copy(source, target, report, dry_run)
+            copy_or_hold(source, target, report, dry_run, large_bytes)
     report.decisions = dict(decisions)
     if not dry_run:
         parts.reporter.write(target_dir, report, times)
-    logger.info("File copy done: {} copied, {} problems{}", len(report.copied), len(report.problems),
-                " (dry run)" if dry_run else "")
+    logger.info("File copy done: {} copied, {} large held back, {} problems{}", len(report.copied),
+                len(report.large), len(report.problems), " (dry run)" if dry_run else "")
     return report

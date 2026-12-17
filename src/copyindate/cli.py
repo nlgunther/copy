@@ -6,7 +6,9 @@ from pathlib import Path
 
 from loguru import logger
 
+from .bigfiles import DEFAULT_LARGE_GB, gb_argument
 from .config import find_standard_config, load_settings
+from .large_copies import ask_large
 from .pipeline import JOBS, run
 
 DIRECTION_BY_OPTION = {"local": "to_local", "drive": "to_drive"}
@@ -21,6 +23,7 @@ examples:
   copyindate --sync                   # dry run: what --sync would copy, overwrite and delete
   copyindate --sync --apply           # make targets equal sources; asks before deleting
   copyindate --after 2026-11-01       # only source files modified on or after that day
+  copyindate --large-gb 20 --apply    # hold back (and ask about) only files of 20 GB or more
   copyindate -fs --to drive --after 1900-01-01 --apply   # set up and fill a new drive
 """
 
@@ -50,6 +53,9 @@ def _parser() -> argparse.ArgumentParser:
                         "skipping those present; also in a dry run), e.g. on a new drive")
     p.add_argument("--after", type=_date, help="only source files modified on or after YYYY-MM-DD")
     p.add_argument("--before", type=_date, help="only source files modified on or before YYYY-MM-DD")
+    p.add_argument("--large-gb", type=gb_argument, metavar="GB",
+                   help="hold back files this size or larger, then ask which to copy "
+                        f"(default: large_gb in the settings file, else {DEFAULT_LARGE_GB:g})")
     p.add_argument("--config", help="settings file (default: copyindate.yml at the project root)")
     p.add_argument("--profile", help="plug-in set: modern or notebook (default: from the settings file)")
     p.add_argument("--drive-root", help="drive root, e.g. D:\\ (overrides the settings file)")
@@ -65,14 +71,14 @@ def ask(question: str) -> bool:
     return input(f"{question} Type yes or no: ").strip().lower() in ("yes", "y")
 
 
-def main(argv: list[str] | None = None, confirm=ask) -> int:
+def main(argv: list[str] | None = None, confirm=ask, choose_large=ask_large) -> int:
     args = _parser().parse_args(argv)
     logger.remove()
     logger.add(sys.stderr, level="DEBUG" if args.verbose else "INFO")
     config = args.config or find_standard_config()
     settings = load_settings(config, profile=args.profile, drive_root=args.drive_root,
                              local_root=args.local_root, direction=DIRECTION_BY_OPTION.get(args.to),
-                             after=args.after, before=args.before)
+                             after=args.after, before=args.before, large_gb=args.large_gb)
     log_file = Path(settings.log_dir) / f"copyindate_{datetime.date.today():%Y_%m_%d}.log"
     log_file.parent.mkdir(parents=True, exist_ok=True)
     log_handler = logger.add(log_file, level="DEBUG", encoding="utf-8")
@@ -80,7 +86,8 @@ def main(argv: list[str] | None = None, confirm=ask) -> int:
         logger.info("Settings file: {}; run log: {}", config or "none (notebook defaults)", log_file)
         mode = "sync" if args.sync else "filecopy" if args.filecopy_all else "merge"
         report = run(settings, dry_run=not args.apply, jobs=(args.only,) if args.only else JOBS,
-                     mode=mode, confirm=confirm, setup_target=args.file_setup)
+                     mode=mode, confirm=confirm, setup_target=args.file_setup,
+                         choose_large=choose_large)
     finally:
         logger.remove(log_handler)  # closes the log file
     if report.cancelled:

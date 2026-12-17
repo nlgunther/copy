@@ -77,7 +77,8 @@ uv run copyindate
 | `… source version kept over near-duplicate: '…' / '…'` | an entry exists on both sides in slightly different wording; the newer file's wording wins |
 | `WARNING … kept both: …` | two similar entries both kept, because a number or password-like word differs, or words moved |
 | `WARNING … long-text anomaly …` | two long entries count as the same although several words differ |
-| `Mirror done: X copied, 0 problems (dry run); {…}` | one line per folder; X files would be copied |
+| `Mirror done: X copied, N large held back, 0 problems (dry run); {…}` | one line per folder; X files would be copied |
+| `N large file(s) held back, not copied:` | files of 5 GB or more; with `--apply` you're asked which to copy (see "Large files") |
 
 Numbers and password-like words show as `***` in these lines. The full detail
 of every run is in `logs\copyindate_<date>.log`.
@@ -170,6 +171,52 @@ keeps no backups and uses the notebook's exclude list. Two cautions:
 | `ERROR … N problem(s)` | the run finished; N files couldn't be read or copied. See the warnings and `logs\…_problems.txt`. |
 | `Copy failed: … Permission denied` | the target file is read-only or open in another program. |
 
+## Large files
+
+Files of 5 GB or more are never copied without asking. They're held back,
+everything else is copied, and then the run lists them and asks:
+
+```
+1 large file(s) held back, not copied:
+   252.0 GB  source: C:\Users\nlgun\PortFiles\docsearch; target: D:\PortFiles\docsearch
+Copy any of these 1 file(s)? Type names or paths separated by commas …, or press Enter for none.
+Copy:
+```
+
+- **Answer** with file names or paths, separated by commas: `video.mp4, Data\old.zip`.
+  Upper and lower case don't matter. Put a name that contains a comma in double
+  quotes. Paths pasted from Explorer's "Copy as path" work as they are.
+- **If a name isn't in the list, or fits several files,** nothing is copied and
+  it asks again. Give more of the path to tell two files apart.
+- **Change the limit** for one run with `--large-gb 20`, or for good with
+  `large_gb:` in `copyindate.yml`. 1 GB is 1024³ bytes, as in Explorer.
+- **A dry run** lists the large files but doesn't ask.
+- **With no one to answer** (a scheduled run), none are copied.
+- Only files that are due to be copied are listed, and an uncopied one is
+  listed again on the next run. Add its name to `skip_files` to stop that.
+- The limit covers the folder copy, `--filecopy-all` and `--sync`, in both
+  profiles. The entry-by-entry merge of the mass files isn't limited.
+
+### Finding large files: `bigfiles`
+
+```
+uv run bigfiles                            # 5 GB or more, under the current folder
+uv run bigfiles C:\Users\nlgun             # under another folder
+uv run bigfiles C:\ --large-gb 20          # 20 GB or more
+uv run bigfiles C:\ > log.txt              # save the list; progress stays on screen
+```
+
+It prints size, date modified and path, largest first, once the search is
+finished. It only reads sizes and changes nothing.
+
+- **Links and junctions aren't followed**, so no file is counted twice.
+- **Folders it can't read** are counted at the end; `-v` names them. For all of
+  `C:\`, use a terminal run as administrator to reach more of them.
+- **A file still being written** can show an out-of-date size, because Windows
+  may not update the folder listing until the file is closed.
+- **Cloud-only OneDrive files** are listed at full size although they take no
+  space on the disk.
+
 ## All commands
 
 ```
@@ -181,6 +228,8 @@ uv run copyindate --filecopy-all --apply        # mass files copied as whole fil
 uv run copyindate --sync                # dry run of a sync: lists copies, overwrites, deletions
 uv run copyindate --sync --apply        # make every target equal its source (asks first)
 uv run copyindate --after 2026-11-01 --before 2026-11-30   # only source files modified in November
+uv run copyindate --large-gb 20 --apply # ask only about files of 20 GB or more
+uv run bigfiles C:\Users\nlgun          # list files of 5 GB or more; changes nothing
 uv run copyindate --profile notebook    # the exact notebook behaviour
 uv run copyindate -fs --to drive --apply   # create missing folders on the target first (new drive)
 ```
@@ -263,7 +312,8 @@ entries inside them.
 3. **Overwrite confirmation.** If any target files are newer than their source
    copy, it prints a second warning and asks whether to overwrite them. `no`
    leaves them in place; the rest of the sync goes ahead.
-4. **Apply.** Copies first, then deletions.
+4. **Apply.** Copies first, then deletions. Large files are held back and
+   asked about at the end (see "Large files").
    - Deleted files go to the Recycle Bin. On a removable drive, which has none,
      they're moved to `_copyindate_deleted\<date-time>\` in that target root.
    - Folders emptied by the deletions, and absent from the source, are removed.
@@ -314,8 +364,8 @@ file and then swapped in, so an interrupted save can't damage the original.
 Logs go in the `log_dir` folder, `logs\` beside `copyindate.yml`:
 
 - `copyindate_<YYYY_MM_DD>.log` is the full run log, appended per day, with per-file detail.
-- `<YYYY_MM_DD_HHMMSS>_<folder>_{copied,problems,deleted,kept_newer}.txt` are the
-  reports of each run. The `notebook` profile writes its `copied_`/`problems_`
+- `<YYYY_MM_DD_HHMMSS>_<folder>_{copied,problems,deleted,kept_newer,large}.txt` are the
+  reports of each run. `large` lists every file held back, including any you then chose to copy. The `notebook` profile writes its `copied_`/`problems_`
   files into the target roots, as the notebook did.
 
 ## `copyindate.yml`
@@ -334,6 +384,7 @@ notebook's value, and an unknown key is an error.
 | `match:` `threshold`, `max_differing_words`, `min_shared_words`, `max_word_shift`, `sensitive_pattern`, `mask_words`, `stopwords` | the `modern` merge rules |
 | `exclude`, `shallow`, `keep` | folder rules (`modern`: exact folder names, ignoring case) |
 | `skip_files`, `mtime_tolerance` | file rules (`modern`) |
+| `large_gb` | size at which a file is held back and asked about (5) |
 | `components:` | replace a single component, e.g. `{backup: legacy-folder}` |
 
 **Keep `.git` in `exclude`.** The built-in defaults (the notebook's list) don't
@@ -376,6 +427,7 @@ These are numbered as in `runjupyter\DEFECTS_STUDY.md`:
 Deliberate differences from the notebook, even under the `notebook` profile:
 - a target mass file with nothing to add is left alone (`skip_unchanged`);
 - mass files are subject to the date window too;
+- files of `large_gb` or more are held back and asked about;
 - read errors carry their cause;
 - a failed write is reported where the notebook stopped.
 
@@ -393,6 +445,8 @@ uv run --extra test pytest tests -q
 | `test_copyindate_modern.py` | matcher, merger, store, folder rules, decider, locator |
 | `test_copyindate_modes.py` | `--sync`, `--filecopy-all`, dates, CLI and the run log |
 | `test_copyindate_pipeline.py` | settings, profiles, direction, the full run |
+| `test_large_copies.py` | the copy limit: holding back, reading the answer, every mode |
+| `test_bigfiles.py` | the `bigfiles` scan and command |
 | `test_dir_setup.py` | folder setup, its stand-alone command, and `--file-setup` on a new drive |
 
 ## Code map
@@ -406,6 +460,8 @@ uv run --extra test pytest tests -q
 | `merge.py` | job A: the mass-file merge |
 | `mirror.py` | job B: the folder copy; `copy_selected` for `--filecopy-all` |
 | `sync.py` | `--sync`: `plan_sync` (reads only), `apply_sync`, `recycle` |
+| `large_copies.py` | `ask_large` and `select_large`: the question about held-back files |
+| `bigfiles.py` | the `bigfiles` command, `find_large_files`, and the 5 GB default |
 | `dir_setup.py` | `ensure_folders` for `--file-setup`, and its stand-alone command |
 | `pipeline.py` | `run`: roots, direction, folder checks, the three modes, sync confirmations |
 | `cli.py` | the command line and the run log |

@@ -40,5 +40,7 @@ exclude: [System Volume Information, RECYCLE.BIN, Recycled, Thumbs.db, NLGMassFi
 shallow: [Downloads, Holidays, .ipynb_checkpoints, NLGMassFiles]   # copy their files, not their subfolders
 keep: [Kindle]                # ...unless this folder name is on the path
 skip_files: ['*.eml']         # file-name patterns never copied
+large_gb: 5                   # GB; files this size or larger are held back, and you are asked
+                              # at the end which to copy. CLI: --large-gb
 mtime_tolerance: 2            # seconds; FAT/exFAT drives store times in 2-second steps
 components: {backup: legacy-folder}

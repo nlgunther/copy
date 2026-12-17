@@ -20,6 +20,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Protocol
 
+from .bigfiles import in_gb
+
 DatedLines = dict[datetime.date, list[str]]
 
 
@@ -97,6 +99,17 @@ class Roots:
     local: str
 
 
+@dataclass(frozen=True)
+class LargeFile:
+    """A copy held back because the source file is at or over the size limit."""
+    source: str
+    target: str
+    size: int
+
+    def __str__(self) -> str:
+        return f"{in_gb(self.size):>10}  source: {self.source}; target: {self.target}"
+
+
 @dataclass
 class MergeReport:
     copied_unique: list[str] = field(default_factory=list)
@@ -110,6 +123,7 @@ class MirrorReport:
     copied: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     decisions: dict[CopyDecision, int] = field(default_factory=dict)
+    large: list[LargeFile] = field(default_factory=list)   # held back; those copied on request are in `copied` too
     deleted: list[str] = field(default_factory=list)       # --sync: sent to the recycle bin
     kept_newer: list[str] = field(default_factory=list)    # --sync: newer target files left in place
 

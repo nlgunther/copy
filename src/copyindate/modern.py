@@ -337,7 +337,7 @@ class ModernCopyDecider:
 
 
 class LogDirReportWriter:
-    """<log_dir>/<YYYY_MM_DD_HHMMSS>_<folder>_{copied,problems,deleted,kept_newer}.txt"""
+    """<log_dir>/<YYYY_MM_DD_HHMMSS>_<folder>_{copied,problems,deleted,kept_newer,large}.txt"""
 
     def __init__(self, log_dir: str):
         self.log_dir = Path(log_dir)
@@ -345,11 +345,12 @@ class LogDirReportWriter:
     def write(self, target_root: str, report: MirrorReport, times: RunTimes) -> None:
         stamp = times.now.strftime("%Y_%m_%d_%H%M%S")
         folder = Path(target_root).name or "root"
-        for label in ("copied", "problems", "deleted", "kept_newer"):
+        for label in ("copied", "problems", "deleted", "kept_newer", "large"):
             lines = getattr(report, label)
             if lines:
                 self.log_dir.mkdir(parents=True, exist_ok=True)
-                (self.log_dir / f"{stamp}_{folder}_{label}.txt").write_text('\n'.join(lines), encoding='utf-8')
+                (self.log_dir / f"{stamp}_{folder}_{label}.txt").write_text(
+                    '\n'.join(map(str, lines)), encoding='utf-8')
 
 
 class StrictDriveLocator:

@@ -20,6 +20,7 @@ from typing import Callable
 import yaml
 
 from . import modern, notebook
+from .bigfiles import DEFAULT_LARGE_GB, to_bytes
 from .interfaces import Components, DateWindow, Roots, RunTimes
 
 DIRECTIONS = ("to_local", "to_drive")
@@ -50,6 +51,7 @@ class Settings:
     mass_skip_pattern: str = r"(?i)\d{3}\d+|copy"   # modern selector: dated copies and "copy" names
     skip_files: tuple[str, ...] = ("*.eml",)        # modern decider: file-name patterns never copied
     mtime_tolerance: float = 2.0                    # modern decider: seconds (FAT/exFAT store 2 s steps)
+    large_gb: float = DEFAULT_LARGE_GB              # files this size or larger are held back, then asked about
     log_dir: str = "logs"                           # run log and modern reports; relative to the settings file
     match: dict = field(default_factory=dict)       # modern.MatchRules fields
     components: dict[str, str] = field(default_factory=dict)  # seam -> implementation name
@@ -57,6 +59,10 @@ class Settings:
     @property
     def window(self) -> DateWindow:
         return DateWindow(after=self.after, before=self.before)
+
+    @property
+    def large_bytes(self) -> int:
+        return to_bytes(self.large_gb)
 
     @property
     def match_rules(self) -> "modern.MatchRules":
@@ -75,6 +81,7 @@ class Settings:
             raise ValueError(f"unknown component seams {sorted(unknown)}; known: {sorted(REGISTRY)}")
         if self.after and self.before and self.after > self.before:
             raise ValueError(f"after ({self.after}) is later than before ({self.before})")
+        self.large_bytes  # a size that is not positive fails here, not mid-run
         self.match_rules  # unknown match keys fail here, not mid-run
 
 

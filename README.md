@@ -18,9 +18,13 @@
 > [docs/COPYINDATE.md, "The routine update"](docs/COPYINDATE.md#the-routine-update-what-the-notebook-did).
 > For the notebook's exact behaviour, add `--config notebook.yml`.
 >
+> Files of 5 GB or more are held back, and you're asked at the end which to copy:
+> [docs/COPYINDATE.md, "Large files"](docs/COPYINDATE.md#large-files).
+>
 > ```
 > uv run copyindate -fs --to drive --after 1900-01-01 --apply   # set up and fill a new drive
 > uv run copyindate -h              # every option
+> uv run bigfiles C:\Users\nlgun    # list files of 5 GB or more (--large-gb to change)
 > ```
 
 ---

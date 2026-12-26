@@ -44,7 +44,8 @@ With `FROM_USB = False`, the same thing happened in the other direction.
 
 **1. Plug in the drive and check its letter.** `copyindate.yml` expects `D:\`
 (`drive_root`). If Windows gave it another letter, add `--drive-root E:\` (for
-example) to every command below.
+example) to every command below. See
+["Using a different drive letter"](#using-a-different-drive-letter).
 
 **2. Open a terminal in the project folder:**
 
@@ -170,6 +171,31 @@ keeps no backups and uses the notebook's exclude list. Two cautions:
 | `Expected one drive with a top-level PortFiles folder` | `drive_root` is `null` and no drive, or several, have `PortFiles`: set `drive_root` or use `--drive-root`. |
 | `ERROR … N problem(s)` | the run finished; N files couldn't be read or copied. See the warnings and `logs\…_problems.txt`. |
 | `Copy failed: … Permission denied` | the target file is read-only or open in another program. |
+
+## Using a different drive letter
+
+`copyindate.yml` expects the drive at `D:\`. Check the letter before each run:
+if another drive at `D:\` has the same folders, `copyindate` will use it
+without complaint.
+
+**For one run,** add `--drive-root`:
+
+```
+uv run copyindate --drive-root E:\              # dry run, E: -> laptop
+uv run copyindate --drive-root E:\ --to drive   # dry run, laptop -> E:
+```
+
+Check that the `Run merge+mirror` line shows the right drive and direction,
+then rerun the same command with `--apply`.
+
+**For good,** change `drive_root` in `copyindate.yml`:
+
+| Setting | Effect |
+|---|---|
+| `drive_root: 'E:\'` | always use E: (keep the single quotes) |
+| `drive_root: null` | find the drive with a top-level `PortFiles` folder; stop if there are none or several |
+
+For a new, empty drive, see "Setting up a new drive".
 
 ## Large files
 

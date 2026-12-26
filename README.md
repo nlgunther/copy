@@ -12,6 +12,7 @@
 > uv run copyindate                 # 1. dry run, drive (D:) -> laptop: read what it would do
 > uv run copyindate --apply         # 2. do it
 > uv run copyindate --to drive      # the other way (FROM_USB = False): dry run, then add --apply
+> uv run copyindate --drive-root E:\   # if the drive isn't D: (dry run)
 > ```
 >
 > Step-by-step instructions, how to read the output, and the round trip:
